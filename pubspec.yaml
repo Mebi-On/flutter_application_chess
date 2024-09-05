@@ -1,0 +1,26 @@
+name: flutter_application_chess
+description: "A new Flutter project."
+publish_to: 'none'
+version: 0.1.0
+
+environment:
+  sdk: '>=3.3.4 <4.0.0'
+
+dependencies:
+  stockfish: ^1.5.0
+  flutter:
+    sdk: flutter
+  flutter_native_splash: ^2.4.1
+    
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+
+flutter:
+  uses-material-design: true
+  assets :
+    - lib/images/
+
