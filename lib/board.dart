@@ -448,17 +448,37 @@ class _BoardState extends State<Board> {
     List<List<int>> candidateMoves = calculateRawValidMoves(row, col, piece);
 
     //Filter out ones that would cause Check
-    if (checkSim) {
+    if (checkSim && piece != null && piece.type != ChessPeiceType.king) {
+       bool isKingWhite = piece.isWhite;
+    
+    // Check if the king of the current color is in check
+    if (isKingInCheck(isKingWhite)) {
       for (var move in candidateMoves) {
         int endRow = move[0];
         int endCol = move[1];
 
         //Checks to see if the move will result in check
-        if (NextMoveSafe(piece!, row, col, endCol, endRow)) {
+        if (NextMoveSafe(piece, row, col, endCol, endRow)) {
           realValidMoves.add(move);
         }
       }
-    } else {
+    }else {
+      // If the king is not in check, regular simulation applies
+      for (var move in candidateMoves) {
+        int endRow = move[0];
+        int endCol = move[1];
+
+        // Checks to see if the move will result in check (skip this for king)
+        if (piece.type != ChessPeiceType.king) {
+          if (NextMoveSafe(piece, row, col, endCol, endRow)) {
+            realValidMoves.add(move);
+          }
+        } else {
+          realValidMoves.add(move); // King moves are not filtered here
+        }
+      }
+    }
+    }else {
       realValidMoves = candidateMoves;
     }
     // Debug print to check the real valid moves
@@ -641,7 +661,7 @@ class _BoardState extends State<Board> {
     return !kingInCheck;
   }
 
-  //CHECKMAYE??
+  //CHECKMATE??
   bool isCheckMate(bool isWhiteKing) {
     //If the king is in check, else not checkmate
     if (isKingInCheck(isWhiteKing)) {
