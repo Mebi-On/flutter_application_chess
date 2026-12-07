@@ -4,7 +4,7 @@ import 'package:flutter_application_chess/Components/piece.dart';
 import 'package:flutter_application_chess/Components/square.dart';
 import 'package:flutter_application_chess/helper/helper.dart';
 import 'package:flutter_application_chess/home.dart';
-import 'package:stockfish/stockfish.dart';
+
 
 class Board extends StatefulWidget {
   const Board({super.key});
@@ -57,20 +57,20 @@ class _BoardState extends State<Board> {
   bool whiteRookRightMoved = false;
 
   //STOCKFISH initializartion
-  late Stockfish stockfish;
+  // late Stockfish stockfish;
 
   @override
   void initState() {
-    stockfish = Stockfish();
+    // stockfish = Stockfish();
     super.initState();
     _initializeBoard();
   }
 
-  @override
-  void dispose() {
-    stockfish.dispose();
-    super.dispose();
-  }
+  // @override
+  // void dispose() {
+  //   stockfish.dispose();
+  //   super.dispose();
+  // }
 
   //Initialize board
   void _initializeBoard() {
@@ -657,7 +657,7 @@ class _BoardState extends State<Board> {
       }
     }
 
-    //If kig is in check = true, means its not a safe move
+    //If king is in check = true, means its not a safe move
     return !kingInCheck;
   }
 

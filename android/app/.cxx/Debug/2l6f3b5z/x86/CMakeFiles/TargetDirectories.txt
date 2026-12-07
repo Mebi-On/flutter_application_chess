@@ -1,0 +1,2 @@
+H:/Documents/New folder/Chess game/flutter_application_chess/android/app/.cxx/Debug/2l6f3b5z/x86/CMakeFiles/edit_cache.dir
+H:/Documents/New folder/Chess game/flutter_application_chess/android/app/.cxx/Debug/2l6f3b5z/x86/CMakeFiles/rebuild_cache.dir
