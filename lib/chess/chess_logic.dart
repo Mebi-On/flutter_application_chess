@@ -606,20 +606,17 @@ class GameResult {
   String get description {
     final winner = whiteWins == true ? 'White' : 'Black';
     final loser = whiteWins == true ? 'Black' : 'White';
-    switch (outcome) {
-      case GameOutcome.checkmate:
-        return 'Checkmate! $winner wins';
-      case GameOutcome.resignation:
-        return '$loser resigned. $winner wins';
-      case GameOutcome.stalemate:
-        return 'Stalemate. It\'s a draw';
-      case GameOutcome.insufficientMaterial:
-        return 'Draw: not enough pieces left to checkmate';
-      case GameOutcome.fiftyMoveRule:
-        return 'Draw: 50 moves without a capture or pawn move';
-      case GameOutcome.threefoldRepetition:
-        return 'Draw: the same position came up three times';
-    }
+    return switch (outcome) {
+      GameOutcome.checkmate => 'Checkmate! $winner wins',
+      GameOutcome.resignation => '$loser resigned. $winner wins',
+      GameOutcome.stalemate => "Stalemate. It's a draw",
+      GameOutcome.insufficientMaterial =>
+        'Draw: not enough pieces left to checkmate',
+      GameOutcome.fiftyMoveRule =>
+        'Draw: 50 moves without a capture or pawn move',
+      GameOutcome.threefoldRepetition =>
+        'Draw: the same position came up three times',
+    };
   }
 }
 
