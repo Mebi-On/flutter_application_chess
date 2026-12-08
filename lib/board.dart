@@ -5,6 +5,7 @@ import 'package:flutter_application_chess/Components/dead_piece.dart';
 import 'package:flutter_application_chess/Components/promotion_dialog.dart';
 import 'package:flutter_application_chess/Components/square.dart';
 import 'package:flutter_application_chess/chess/chess_logic.dart';
+import 'package:flutter_application_chess/engine/chess_engine.dart';
 import 'package:flutter_application_chess/settings/app_settings.dart';
 import 'package:flutter_application_chess/theme/app_theme.dart';
 import 'package:flutter_application_chess/values/constants.dart';
@@ -34,10 +35,25 @@ class _GameScreenState extends State<GameScreen> {
 
   bool _gameOverShown = false;
 
+  /// True while Stockfish is working out its move.
+  bool _engineThinking = false;
+
+  /// Set when Stockfish fails; shown with a Retry button.
+  String? _engineError;
+
+  /// Increases whenever the game changes under the engine (new game, undo,
+  /// resign), so a reply for an old position is ignored.
+  int _searchId = 0;
+
   @override
   void initState() {
     super.initState();
     _resetState();
+    // setState isn't allowed during initState, so start the engine after
+    // the first frame
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _startComputerGame();
+    });
   }
 
   /// Puts everything back to the start of a new game (no setState).
@@ -45,6 +61,9 @@ class _GameScreenState extends State<GameScreen> {
     game = ChessGame();
     _clearSelection();
     _gameOverShown = false;
+    _searchId++;
+    _engineThinking = false;
+    _engineError = null;
 
     // Your colour comes from Settings; Random is picked fresh every game.
     // Playing Black starts with the board flipped so you're at the bottom.
@@ -62,6 +81,50 @@ class _GameScreenState extends State<GameScreen> {
 
   void _newGame() {
     setState(_resetState);
+    _startComputerGame();
+  }
+
+  /// Against the computer: reset Stockfish, and let it open if it's White.
+  void _startComputerGame() {
+    if (!widget.vsComputer) return;
+    ChessEngine.instance.newGame().catchError((Object e) {
+      if (mounted) setState(() => _engineError = '$e');
+    });
+    _computerMoveIfItsTurn();
+  }
+
+  /// Asks Stockfish for a move when it's the computer's turn.
+  Future<void> _computerMoveIfItsTurn() async {
+    if (!widget.vsComputer || game.isOver || _humansTurn) return;
+
+    final searchId = ++_searchId;
+    setState(() {
+      _engineThinking = true;
+      _engineError = null;
+    });
+
+    try {
+      final uci = await ChessEngine.instance
+          .bestMove(game.position.toFen(), AppSettings.instance.difficulty);
+      if (!mounted || searchId != _searchId) return; // the game moved on
+
+      final move = uci == null ? null : game.position.moveFromUci(uci);
+      if (move == null) {
+        throw EngineUnavailable('Stockfish sent a move the board rejected: $uci');
+      }
+      setState(() {
+        _engineThinking = false;
+        game.play(move);
+        _clearSelection();
+      });
+      _afterMove();
+    } catch (e) {
+      if (!mounted || searchId != _searchId) return;
+      setState(() {
+        _engineThinking = false;
+        _engineError = '$e';
+      });
+    }
   }
 
   void _clearSelection() {
@@ -122,6 +185,8 @@ class _GameScreenState extends State<GameScreen> {
   void _afterMove() {
     if (game.isOver) {
       _showGameOver();
+    } else {
+      _computerMoveIfItsTurn();
     }
   }
 
@@ -142,6 +207,8 @@ class _GameScreenState extends State<GameScreen> {
         await _confirm('Resign?', 'This ends the game as a loss.', 'Resign');
     if (!ok || !mounted) return;
     setState(() {
+      _searchId++; // ignore any move the computer is still working on
+      _engineThinking = false;
       // Against the computer you resign; against a friend, whoever's turn it is
       game.resign(
           white: widget.vsComputer ? humanIsWhite : game.position.whiteToMove);
@@ -160,6 +227,9 @@ class _GameScreenState extends State<GameScreen> {
   void _undo() {
     if (!_canUndo) return;
     setState(() {
+      _searchId++; // ignore any move the computer is still working on
+      _engineThinking = false;
+      _engineError = null;
       if (widget.vsComputer) {
         // Take back the computer's reply and your move, so it's your turn
         do {
@@ -242,7 +312,7 @@ class _GameScreenState extends State<GameScreen> {
     final position = game.position;
     final check = position.sideToMoveInCheck ? '  ·  Check!' : '';
     if (widget.vsComputer) {
-      return '${_humansTurn ? 'Your move' : 'Computer is thinking…'}$check';
+      return '${_humansTurn ? 'Your move' : 'Stockfish is thinking…'}$check';
     }
     return '${position.whiteToMove ? 'White' : 'Black'} to move$check';
   }
@@ -252,7 +322,9 @@ class _GameScreenState extends State<GameScreen> {
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        title: Text(widget.vsComputer ? 'vs Computer' : 'Two players'),
+        title: Text(widget.vsComputer
+            ? 'vs Stockfish · ${AppSettings.instance.difficulty.label}'
+            : 'Two players'),
       ),
       body: SafeArea(
         child: LayoutBuilder(
@@ -291,20 +363,8 @@ class _GameScreenState extends State<GameScreen> {
                     ),
                     SizedBox(
                       height: statusHeight,
-                      child: Center(
-                        child: Text(
-                          _statusText(),
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                            color: game.position.sideToMoveInCheck &&
-                                    !game.isOver
-                                ? AppColors.check
-                                : Colors.white,
-                          ),
-                        ),
-                      ),
+                      width: controlsWidth,
+                      child: Center(child: _buildStatus()),
                     ),
                     SizedBox(
                       width: controlsWidth,
@@ -317,6 +377,43 @@ class _GameScreenState extends State<GameScreen> {
             );
           },
         ),
+      ),
+    );
+  }
+
+  Widget _buildStatus() {
+    final error = _engineError;
+    if (error != null) {
+      return Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Flexible(
+            child: Text(
+              error,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: AppColors.check, fontSize: 13),
+            ),
+          ),
+          TextButton(
+            onPressed: () {
+              setState(() => _engineError = null);
+              _computerMoveIfItsTurn();
+            },
+            child: const Text('Retry'),
+          ),
+        ],
+      );
+    }
+
+    final inCheck = game.position.sideToMoveInCheck && !game.isOver;
+    return Text(
+      _statusText(),
+      textAlign: TextAlign.center,
+      style: TextStyle(
+        fontSize: 16,
+        fontWeight: FontWeight.w600,
+        color: inCheck ? AppColors.check : Colors.white,
       ),
     );
   }

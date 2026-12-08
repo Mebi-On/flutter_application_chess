@@ -2,7 +2,10 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_application_chess/board.dart';
+import 'package:flutter_application_chess/engine/chess_engine.dart';
+import 'package:flutter_application_chess/settings/app_settings.dart';
 import 'package:flutter_application_chess/settings_screen.dart';
+import 'package:flutter_application_chess/values/constants.dart';
 
 const _logoAsset =
     'lib/images/chess_piece_king_on_transparent_background__by_prussiaart_dcpnfcn-fullview.png';
@@ -24,6 +27,7 @@ class HomeScreen extends StatelessWidget {
     final logoRadius =
         (min(screen.width, screen.height) * 0.2).clamp(48.0, 130.0).toDouble();
     final textTheme = Theme.of(context).textTheme;
+    final engineProblem = ChessEngine.instance.unavailableReason;
 
     return Scaffold(
       body: SafeArea(
@@ -57,9 +61,24 @@ class HomeScreen extends StatelessWidget {
                   _MenuButton(
                     icon: Icons.computer,
                     label: 'Play vs Computer',
-                    onPressed: null,
+                    onPressed: engineProblem == null
+                        ? () => _openGame(context, vsComputer: true)
+                        : null,
                   ),
-                  const _ButtonNote('Coming soon'),
+                  // Why it's disabled, or the saved settings it will use
+                  if (engineProblem != null)
+                    _ButtonNote(engineProblem)
+                  else
+                    ListenableBuilder(
+                      listenable: AppSettings.instance,
+                      builder: (context, _) {
+                        final s = AppSettings.instance;
+                        final colour = s.playerColor == PlayerColor.random
+                            ? 'random colour'
+                            : 'you play ${s.playerColor.label}';
+                        return _ButtonNote('${s.difficulty.label} · $colour');
+                      },
+                    ),
                   const SizedBox(height: 12),
                   _MenuButton(
                     icon: Icons.people_alt_outlined,
