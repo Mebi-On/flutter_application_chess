@@ -1,3 +1,4 @@
+import 'dart:math';
 import "package:flutter/material.dart";
 import 'board.dart';
 
@@ -11,6 +12,11 @@ class PlayScreen extends StatefulWidget {
 class _PlayScreenState extends State<PlayScreen> {
   @override
   Widget build(BuildContext context) {
+    // Logo is 30% of the smaller screen side, between 60 and 180 pixels
+    final Size screen = MediaQuery.sizeOf(context);
+    final double logoRadius =
+        (min(screen.width, screen.height) * 0.3).clamp(60.0, 180.0).toDouble();
+
     return Scaffold(
       body: Center(
           child: Padding(
@@ -21,8 +27,8 @@ class _PlayScreenState extends State<PlayScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const CircleAvatar(
-              radius: 150,
+            CircleAvatar(
+              radius: logoRadius,
               backgroundColor: Colors.white,
               backgroundImage: AssetImage(
                   "lib/images/chess_piece_king_on_transparent_background__by_prussiaart_dcpnfcn-fullview.png"),

@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_application_chess/Components/dead_piece.dart';
 import 'package:flutter_application_chess/Components/piece.dart';
@@ -182,7 +183,8 @@ class _BoardState extends State<Board> {
       }
 
       //Allow the user to select another piece when another has already been selected
-      else if (board[row][col] != null &&
+      else if (selectedPeice != null &&
+          board[row][col] != null &&
           board[row][col]!.isWhite == selectedPeice!.isWhite) {
         selectedPeice = board[row][col];
         selectedCol = col;
@@ -204,7 +206,8 @@ class _BoardState extends State<Board> {
   }
 
   //Calculate Raw valid moves
-  List<List<int>> calculateRawValidMoves(int row, int col, ChessPeice? piece) {
+  List<List<int>> calculateRawValidMoves(int row, int col, ChessPeice? piece,
+      {bool includeCastling = true}) {
     List<List<int>> candidateMoves = [];
 
     if (piece == null) {
@@ -332,7 +335,7 @@ class _BoardState extends State<Board> {
         }
         break;
       case ChessPeiceType.king:
-        //moves in all cairections but only 1 space
+        //moves in all directions but only 1 space
         var directions = [
           [-1, 0], //up
           [1, 0], //down
@@ -347,62 +350,22 @@ class _BoardState extends State<Board> {
           var newRow = row + direction[0];
           var newCol = col + direction[1];
           if (!isInBoard(newRow, newCol)) {
-            break;
+            continue; // skip this direction but keep checking the others
           }
           //kill condition
           if (board[newRow][newCol] != null) {
             if (board[newRow][newCol]!.isWhite != piece.isWhite) {
               candidateMoves.add([newRow, newCol]);
             }
-            break;
+            continue;
           }
           candidateMoves.add([newRow, newCol]);
         }
-        // Castling: Add castling moves if the conditions are met
-  if (!piece.isWhite && !blackKingMoved) {
-    // Kingside castling (O-O)
-    if (!blackRookRightMoved &&
-        board[0][5] == null &&
-        board[0][6] == null &&
-        !isKingInCheck(false) &&
-        !NextMoveSafe(piece, row, col, 0, 5) &&
-        !NextMoveSafe(piece, row, col, 0, 6)) {
-      candidateMoves.add([0, 6]); // King moves to g8
-    }
 
-    // Queenside castling (O-O-O)
-    if (!blackRookLeftMoved &&
-        board[0][1] == null &&
-        board[0][2] == null &&
-        board[0][3] == null &&
-        !isKingInCheck(false) &&
-        !NextMoveSafe(piece, row, col, 0, 2) &&
-        !NextMoveSafe(piece, row, col, 0, 3)) {
-      candidateMoves.add([0, 2]); // King moves to c8
-    }
-  } else if (piece.isWhite && !whiteKingMoved) {
-    // Kingside castling (O-O)
-    if (!whiteRookRightMoved &&
-        board[7][5] == null &&
-        board[7][6] == null &&
-        !isKingInCheck(true) &&
-        !NextMoveSafe(piece, row, col, 7, 5) &&
-        !NextMoveSafe(piece, row, col, 7, 6)) {
-      candidateMoves.add([7, 6]); // King moves to g1
-    }
-
-    // Queenside castling (O-O-O)
-    if (!whiteRookLeftMoved &&
-        board[7][1] == null &&
-        board[7][2] == null &&
-        board[7][3] == null &&
-        !isKingInCheck(true) &&
-        !NextMoveSafe(piece, row, col, 7, 2) &&
-        !NextMoveSafe(piece, row, col, 7, 3)) {
-      candidateMoves.add([7, 2]); // King moves to c1
-    }
-  }
-
+        // Castling (left out when we only want the squares a piece attacks)
+        if (includeCastling) {
+          candidateMoves.addAll(_castlingMoves(row, col, piece));
+        }
         break;
       case ChessPeiceType.queen:
         //moves in all cairections
@@ -441,154 +404,150 @@ class _BoardState extends State<Board> {
     return candidateMoves;
   }
 
-  //Calculate Real valid moves
-  List<List<int>> calculateRealValidMoves(
-      int row, int col, ChessPeice? piece, bool checkSim) {
-    List<List<int>> realValidMoves = [];
-    List<List<int>> candidateMoves = calculateRawValidMoves(row, col, piece);
+  //Castling moves for a king that hasn't moved yet
+  List<List<int>> _castlingMoves(int row, int col, ChessPeice king) {
+    List<List<int>> moves = [];
+    final int homeRow = king.isWhite ? 7 : 0;
+    final bool kingMoved = king.isWhite ? whiteKingMoved : blackKingMoved;
+    final bool leftRookMoved =
+        king.isWhite ? whiteRookLeftMoved : blackRookLeftMoved;
+    final bool rightRookMoved =
+        king.isWhite ? whiteRookRightMoved : blackRookRightMoved;
 
-    //Filter out ones that would cause Check
-    if (checkSim && piece != null && piece.type != ChessPeiceType.king) {
-       bool isKingWhite = piece.isWhite;
-    
-    // Check if the king of the current color is in check
-    if (isKingInCheck(isKingWhite)) {
-      for (var move in candidateMoves) {
-        int endRow = move[0];
-        int endCol = move[1];
-
-        //Checks to see if the move will result in check
-        if (NextMoveSafe(piece, row, col, endCol, endRow)) {
-          realValidMoves.add(move);
-        }
-      }
-    }else {
-      // If the king is not in check, regular simulation applies
-      for (var move in candidateMoves) {
-        int endRow = move[0];
-        int endCol = move[1];
-
-        // Checks to see if the move will result in check (skip this for king)
-        if (piece.type != ChessPeiceType.king) {
-          if (NextMoveSafe(piece, row, col, endCol, endRow)) {
-            realValidMoves.add(move);
-          }
-        } else {
-          realValidMoves.add(move); // King moves are not filtered here
-        }
-      }
+    // The king must be on its starting square, unmoved and not in check
+    if (kingMoved ||
+        row != homeRow ||
+        col != 4 ||
+        isKingInCheck(king.isWhite)) {
+      return moves;
     }
-    }else {
-      realValidMoves = candidateMoves;
+
+    bool isOwnRook(ChessPeice? p) =>
+        p != null && p.type == ChessPeiceType.rook && p.isWhite == king.isWhite;
+
+    // Kingside (O-O): f and g empty, and the king doesn't pass through check on f
+    if (!rightRookMoved &&
+        isOwnRook(board[homeRow][7]) &&
+        board[homeRow][5] == null &&
+        board[homeRow][6] == null &&
+        NextMoveSafe(king, row, col, homeRow, 5)) {
+      moves.add([homeRow, 6]);
     }
-    // Debug print to check the real valid moves
-    print("Real valid moves for peice at ($row, $col): $realValidMoves");
-    
-    return realValidMoves;
+
+    // Queenside (O-O-O): b, c and d empty, and the king doesn't pass through check on d
+    if (!leftRookMoved &&
+        isOwnRook(board[homeRow][0]) &&
+        board[homeRow][1] == null &&
+        board[homeRow][2] == null &&
+        board[homeRow][3] == null &&
+        NextMoveSafe(king, row, col, homeRow, 3)) {
+      moves.add([homeRow, 2]);
+    }
+
+    // The landing square (g or c) is checked by calculateRealValidMoves
+    return moves;
   }
 
-  //Movement
+  //Calculate Real valid moves
+  // Keeps only the moves that don't leave your own king in check.
+  // This now applies to the king as well, so it can't walk into check.
+  List<List<int>> calculateRealValidMoves(
+      int row, int col, ChessPeice? piece, bool checkSim) {
+    List<List<int>> candidateMoves =
+        calculateRawValidMoves(row, col, piece, includeCastling: checkSim);
+
+    if (!checkSim || piece == null) {
+      return candidateMoves;
+    }
+
+    return candidateMoves
+        .where((move) => NextMoveSafe(piece, row, col, move[0], move[1]))
+        .toList();
+  }
+
+  //Movement (called from inside setState in pieceSelected)
   void movePiece(int newRow, int newCol) {
-     print("Moving ${selectedPeice?.type} from ($selectedRow, $selectedCol) to ($newRow, $newCol)");
-    // If the player kills an enemy peice
-    if (board[newRow][newCol] != null) {
+    final ChessPeice piece = selectedPeice!;
+
+    // If the player kills an enemy piece
+    final ChessPeice? capturedPiece = board[newRow][newCol];
+    if (capturedPiece != null) {
       //add piece to its designated list ie white pieces go to the whitePiece taken list
-      var capturedPiece = board[newRow][newCol];
-      if (capturedPiece!.isWhite) {
+      if (capturedPiece.isWhite) {
         whitePieceTaken.add(capturedPiece);
       } else {
         blackPieceTaken.add(capturedPiece);
       }
     }
-    // Castling move logic
-  if (selectedPeice!.type == ChessPeiceType.king) {
-    if (selectedPeice!.isWhite) {
-      whiteKingMoved = true;
-      if (newRow == 7 && newCol == 6) { // Kingside castling (O-O)
-        board[7][5] = board[7][7]; // Move rook from h1 to f1
-        board[7][7] = null;
-        whiteRookRightMoved = true;
-      } if (newRow == 7 && newCol == 2) { // Queenside castling (O-O-O)
-        board[7][3] = board[7][0]; // Move rook from a1 to d1
-        board[7][0] = null;
-        whiteRookLeftMoved = true;
-      }
-    } 
-      blackKingMoved = true;
-      if (newRow == 0 && newCol == 6) { // Kingside castling (O-O)
-        board[0][5] = board[0][7]; // Move rook from h8 to f8
-        board[0][7] = null;
-        blackRookRightMoved = true;
-      } if (newRow == 0 && newCol == 2) { // Queenside castling (O-O-O)
-        board[0][3] = board[0][0]; // Move rook from a8 to d8
-        board[0][0] = null;
-        blackRookLeftMoved = true;
-    }
-  }
 
-  // If a rook or king is moved, update its "moved" status
-  if (selectedPeice!.type == ChessPeiceType.rook) {
-    if (selectedPeice!.isWhite) {
-      if (selectedRow == 7 && selectedCol == 0) {
-        whiteRookLeftMoved = true;
-      } else if (selectedRow == 7 && selectedCol == 7) {
-        whiteRookRightMoved = true;
-      }
-    } else {
-      if (selectedRow == 0 && selectedCol == 0) {
-        blackRookLeftMoved = true;
-      } else if (selectedRow == 0 && selectedCol == 7) {
-        blackRookRightMoved = true;
-      }
-    }
-  }
+    // Once anything moves from or onto a rook's starting corner, that rook
+    // can't castle any more (it either moved or was captured)
+    _markCornerUsed(selectedRow, selectedCol);
+    _markCornerUsed(newRow, newCol);
 
-    //Check if king is being moved
-    if (selectedPeice!.type == ChessPeiceType.king) {
-      //Updated king position
-      if (selectedPeice!.isWhite) {
+    if (piece.type == ChessPeiceType.king) {
+      // Castling: the king moves two squares, so bring the rook across too
+      if ((newCol - selectedCol).abs() == 2) {
+        if (newCol == 6) {
+          board[newRow][5] = board[newRow][7];
+          board[newRow][7] = null;
+        } else if (newCol == 2) {
+          board[newRow][3] = board[newRow][0];
+          board[newRow][0] = null;
+        }
+      }
+
+      //Update king position and castling rights for this colour only
+      if (piece.isWhite) {
+        whiteKingMoved = true;
         whiteKingPos = [newRow, newCol];
       } else {
+        blackKingMoved = true;
         blackKingPos = [newRow, newCol];
       }
     }
 
     //move the piece and clear the old position
-    board[newRow][newCol] = selectedPeice;
+    board[newRow][newCol] = piece;
     board[selectedRow][selectedCol] = null;
 
-    //Check if king is in check
-    if (isKingInCheck(!isWhiteTurn)) {
-      kingcheck = true;
-    } else {
-      kingcheck = false;
+    // Pawn promotion: a pawn that reaches the last row becomes a queen
+    if (piece.type == ChessPeiceType.pawn && (newRow == 0 || newRow == 7)) {
+      board[newRow][newCol] = ChessPeice(
+          type: ChessPeiceType.queen,
+          imagePath: 'lib/images/black-queen.png',
+          isWhite: piece.isWhite);
     }
 
-    //clear sleclected peiece
-    setState(() {
-      selectedPeice = null;
-      selectedRow = -1;
-      selectedCol = -1;
-      validMoves = [];
-    });
+    //Is the opponent's king now in check?
+    kingcheck = isKingInCheck(!isWhiteTurn);
 
-    //Check if its Checkmate
-    if (isCheckMate(!isWhiteTurn)) {
-      showDialog(
-          context: context,
-          builder: (context) => AlertDialog(
-                title: const Text("Check Mate"),
-                actions: [
-                  //Replay Game
-                  TextButton(
-                      onPressed: resetGame, child: const Text("Play Again")),
-                  const TextButton(onPressed: null, child: Text("Back Home"))
-                ],
-              ));
-    }
+    //clear selected piece
+    selectedPeice = null;
+    selectedRow = -1;
+    selectedCol = -1;
+    validMoves = [];
 
     //Change turns
     isWhiteTurn = !isWhiteTurn;
+
+    // Game over if the side to move has no legal moves:
+    // checkmate if they're in check, stalemate (draw) if not
+    if (!hasAnyLegalMove(isWhiteTurn)) {
+      final String message = kingcheck
+          ? "Checkmate! ${isWhiteTurn ? 'Black' : 'White'} wins"
+          : "Stalemate - it's a draw";
+      // Show the dialog after this frame, not in the middle of setState
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => _showGameOver(message));
+    }
+  }
+
+  void _markCornerUsed(int row, int col) {
+    if (row == 7 && col == 0) whiteRookLeftMoved = true;
+    if (row == 7 && col == 7) whiteRookRightMoved = true;
+    if (row == 0 && col == 0) blackRookLeftMoved = true;
+    if (row == 0 && col == 7) blackRookRightMoved = true;
   }
 
   //Is King in Check
@@ -596,19 +555,21 @@ class _BoardState extends State<Board> {
     //get the position of the king
     List<int> kingPosition = isWhiteKing ? whiteKingPos : blackKingPos;
 
-    //checl if king can be attacked
+    //check if any enemy piece attacks the king's square
     for (int i = 0; i < 8; i++) {
       for (int j = 0; j < 8; j++) {
-        //skip squares with empty oer same color squares
+        //skip empty squares and pieces of the same colour
         if (board[i][j] == null || board[i][j]!.isWhite == isWhiteKing) {
           continue;
         }
 
-        List<List<int>> pieceValidMOoves =
-            calculateRealValidMoves(i, j, board[i][j], false);
+        // Only the squares this piece attacks matter, so castling is left out
+        // (including it here made isKingInCheck call itself endlessly)
+        List<List<int>> attackedSquares = calculateRawValidMoves(
+            i, j, board[i][j],
+            includeCastling: false);
 
-        //Check if Kingsd position is in this peices valid moves '
-        if (pieceValidMOoves.any((move) =>
+        if (attackedSquares.any((move) =>
             move[0] == kingPosition[0] && move[1] == kingPosition[1])) {
           return true;
         }
@@ -661,142 +622,196 @@ class _BoardState extends State<Board> {
     return !kingInCheck;
   }
 
-  //CHECKMATE??
-  bool isCheckMate(bool isWhiteKing) {
-    //If the king is in check, else not checkmate
-    if (isKingInCheck(isWhiteKing)) {
-      return false;
-    }
-
-    //If the player has any legal moves, if so then it is not checkmate
+  //Does this side have at least one legal move?
+  bool hasAnyLegalMove(bool isWhiteSide) {
     for (int i = 0; i < 8; i++) {
       for (int j = 0; j < 8; j++) {
-        //skips empty spaces and the other colors peices
-        if (board[i][j] == null || board[i][j]!.isWhite != isWhiteKing) {
+        //skips empty spaces and the other colour's pieces
+        if (board[i][j] == null || board[i][j]!.isWhite != isWhiteSide) {
           continue;
         }
-
-        List<List<int>> pieceValidMoves =
-            calculateRealValidMoves(i, j, board[i][j], true);
-
-        //if this piece has any valid moves, then not checkmate
-        if (pieceValidMoves.isNotEmpty) {
-          return false;
+        if (calculateRealValidMoves(i, j, board[i][j], true).isNotEmpty) {
+          return true;
         }
       }
     }
-
-    //Checkmate conditns !!!
-    return true;
+    return false;
   }
 
-  //Rest Game
+  //CHECKMATE: the king is in check AND there are no legal moves
+  bool isCheckMate(bool isWhiteKing) {
+    return isKingInCheck(isWhiteKing) && !hasAnyLegalMove(isWhiteKing);
+  }
+
+  //Game over dialog (checkmate or stalemate)
+  void _showGameOver(String message) {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(message),
+        actions: [
+          //Replay Game
+          TextButton(onPressed: resetGame, child: const Text("Play Again")),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(dialogContext); // close the dialog
+              Navigator.pop(context); // leave the board
+            },
+            child: const Text("Back Home"),
+          ),
+        ],
+      ),
+    );
+  }
+
+  //Reset Game
   void resetGame() {
-    Navigator.pop(context);
-    isWhiteTurn = true;
-    _initializeBoard();
-    kingcheck = false;
-    whitePieceTaken.clear();
-    blackPieceTaken.clear();
-    whiteKingPos = [7, 4];
-    blackKingPos = [0, 4];
-    setState(() {});
+    Navigator.pop(context); // close the dialog
+    setState(() {
+      _initializeBoard();
+      isWhiteTurn = true;
+      kingcheck = false;
+      selectedPeice = null;
+      selectedRow = -1;
+      selectedCol = -1;
+      validMoves = [];
+      whitePieceTaken.clear();
+      blackPieceTaken.clear();
+      whiteKingPos = [7, 4];
+      blackKingPos = [0, 4];
+      whiteKingMoved = false;
+      blackKingMoved = false;
+      whiteRookLeftMoved = false;
+      whiteRookRightMoved = false;
+      blackRookLeftMoved = false;
+      blackRookRightMoved = false;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-    appBar: AppBar(
-      automaticallyImplyLeading: false,
-        actions : [
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        actions: [
           PopupMenuButton(
             onSelected: (value) {
-              if (value == "Menu"){
-                Navigator.push(
-                  context, 
-                  MaterialPageRoute(builder: (context) => const HomeScreen())
+              if (value == "Menu") {
+                Navigator.push(context,
+                    MaterialPageRoute(builder: (context) => const HomeScreen()));
+              }
+            },
+            itemBuilder: (BuildContext context) => [
+              const PopupMenuItem(value: 'Menu', child: Text('Menu'))
+            ],
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            // The board is always a square that fits the screen: as wide as
+            // possible, but never taller than the space left over after the
+            // status line and the two captured-piece areas (each boardSize / 6).
+            const double padding = 8;
+            const double statusHeight = 32;
+            final double availableWidth = constraints.maxWidth - padding * 2;
+            final double availableHeight =
+                constraints.maxHeight - padding * 2 - statusHeight;
+            final double boardSize =
+                max(0.0, min(availableWidth, availableHeight / (1 + 2 / 6)));
+
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(padding),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    //White pieces taken
+                    _buildCapturedPieces(whitePieceTaken, true, boardSize),
+
+                    //Game status
+                    SizedBox(
+                      height: statusHeight,
+                      child: Center(
+                        child: Text(
+                          "${isWhiteTurn ? 'White' : 'Black'} to move"
+                          "${kingcheck ? '  -  CHECK!' : ''}",
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight:
+                                kingcheck ? FontWeight.bold : FontWeight.normal,
+                            color: kingcheck ? Colors.red : null,
+                          ),
+                        ),
+                      ),
+                    ),
+
+                    //Chess board
+                    SizedBox(
+                      width: boardSize,
+                      height: boardSize,
+                      child: GridView.builder(
+                          padding: EdgeInsets.zero,
+                          itemCount: 8 * 8,
+                          physics: const NeverScrollableScrollPhysics(),
+                          gridDelegate:
+                              const SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: 8),
+                          itemBuilder: (context, index) {
+                            //get the row and col position of this square
+                            int row = index ~/ 8;
+                            int col = index % 8;
+
+                            //check if the square is selected
+                            bool isSelected =
+                                selectedRow == row && selectedCol == col;
+
+                            // check if this square is a valid move
+                            bool isValidMove = validMoves.any((position) =>
+                                position[0] == row && position[1] == col);
+
+                            return Square(
+                              isWhite: isWhite(index),
+                              piece: board[row][col],
+                              isSelected: isSelected,
+                              isValidMove: isValidMove,
+                              onTap: () => pieceSelected(row, col),
+                            );
+                          }),
+                    ),
+
+                    //Black pieces taken
+                    _buildCapturedPieces(blackPieceTaken, false, boardSize),
+                  ],
+                ),
+              ),
             );
-          }
-        }, 
-        itemBuilder: (BuildContext context) => [
-          const PopupMenuItem(
-            value: 'Menu' ,
-            child: Text('Menu')
-           )
-          ],
+          },
         ),
-      ],),
-    body: Column(
-      children: [
-        //White Pieces taken
-        Expanded(
-            child: GridView.builder(
-          itemCount: whitePieceTaken.length,
-          physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 8),
-          itemBuilder: (context, index) => DeadPiece(
-            imagePath: whitePieceTaken[index].imagePath,
-            isWhite: true,
-          ),
-        )),
+      ),
+    );
+  }
 
-        //GAMER STATUS
-        Text(kingcheck ? "CHECK!!" : ""),
-
-        //
-        Text("Slected Piece: $selectedPeice"),
-
-        //Chess board
-        Expanded(
-          flex: 3,
-          child: GridView.builder(
-              itemCount: 8 * 8, // Makes the a;lreadu greated grid 8x8
-              physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount:
-                      8), // Creates 8 digit row that repeats to infinit
-              itemBuilder: (context, index) {
-                //get the row and col position of thios square
-                int row = index ~/ 8;
-                int col = index % 8;
-
-                //check if the square is selected
-                bool isSelected = selectedRow == row && selectedCol == col;
-
-                // check if this square is a valid move
-                bool isValidMove = false;
-                for (var position in validMoves) {
-                  //compare rows & cols
-                  if (position[0] == row && position[1] == col) {
-                    isValidMove = true;
-                  }
-                }
-
-                return Square(
-                  isWhite: isWhite(index),
-                  piece: board[row][col],
-                  isSelected: isSelected,
-                  isValidMove: isValidMove,
-                  onTap: () => pieceSelected(row, col),
-                );
-              }),
-        ),
-
-        //Blavck Pieces taken
-        Expanded(
-            child: GridView.builder(
-          itemCount: blackPieceTaken.length,
-          physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 8),
-          itemBuilder: (context, index) => DeadPiece(
-            imagePath: blackPieceTaken[index].imagePath,
-            isWhite: true,
-          ),
-        )),
-      ],
-     )
+  // Captured pieces: up to 12 per row, sized relative to the board,
+  // with room for two rows (a side can lose at most 15 pieces)
+  Widget _buildCapturedPieces(
+      List<ChessPeice> pieces, bool isWhite, double boardSize) {
+    final double pieceSize = boardSize / 12;
+    return SizedBox(
+      width: boardSize,
+      height: pieceSize * 2,
+      child: Wrap(
+        children: [
+          for (final piece in pieces)
+            SizedBox(
+              width: pieceSize,
+              height: pieceSize,
+              child: DeadPiece(imagePath: piece.imagePath, isWhite: isWhite),
+            ),
+        ],
+      ),
     );
   }
 }

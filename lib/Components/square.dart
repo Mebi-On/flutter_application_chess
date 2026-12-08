@@ -20,32 +20,35 @@ class Square extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Color? squareColor;
-
-    //if selected, square is green
-    if(isSelected){
-      squareColor = Colors.green;
-    }
-    else if(isValidMove){
-      squareColor = Colors.green[300];
-    }
-
-    //otherwise, its white or black
-    else{
-      squareColor = isWhite? foregroundcolor:backgroundcolor;
-    }
+    // Normal checkered colour, or bright green when selected
+    final Color? squareColor =
+        isSelected ? Colors.green : (isWhite ? foregroundcolor : backgroundcolor);
 
     return GestureDetector(
       onTap: onTap,
-      child: Container(
-        color:squareColor,
-        margin: EdgeInsets.all(isValidMove? 8:0),
-        child: piece != null
-            ? Image.asset(
-                piece!.imagePath,
-                color: piece!.isWhite ? Colors.white : Colors.black,
-              )
-            : null,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // Everything inside the square scales with the square's size,
+          // so it looks the same on a phone, a tablet or a desktop window
+          final double size = constraints.maxWidth;
+
+          return Container(
+            color: squareColor,
+            child: Container(
+              // Valid moves get a lighter green inset
+              margin: EdgeInsets.all(isValidMove ? size * 0.08 : 0),
+              color: isValidMove ? Colors.green[300] : null,
+              padding: EdgeInsets.all(size * 0.06),
+              child: piece != null
+                  ? Image.asset(
+                      piece!.imagePath,
+                      fit: BoxFit.contain,
+                      color: piece!.isWhite ? Colors.white : Colors.black,
+                    )
+                  : null,
+            ),
+          );
+        },
       ),
     );
   }
