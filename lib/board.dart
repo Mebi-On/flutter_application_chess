@@ -312,7 +312,7 @@ class _GameScreenState extends State<GameScreen> {
     final position = game.position;
     final check = position.sideToMoveInCheck ? '  ·  Check!' : '';
     if (widget.vsComputer) {
-      return '${_humansTurn ? 'Your move' : 'Stockfish is thinking…'}$check';
+      return '${_engineThinking ? 'Stockfish is thinking…' : 'Your move'}$check';
     }
     return '${position.whiteToMove ? 'White' : 'Black'} to move$check';
   }

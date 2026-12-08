@@ -21,12 +21,26 @@ fi
 
 echo "Finding the latest Stockfish release..."
 API="https://api.github.com/repos/official-stockfish/Stockfish/releases/latest"
-URL=$(curl -fsSL "$API" 2>/dev/null \
-  | grep -o '"browser_download_url": *"[^"]*macos-m1-apple-silicon[^"]*"' \
-  | head -n 1 \
+RELEASE_JSON=$(curl -fsSL "$API" 2>&1) || {
+  echo "Couldn't reach GitHub to find the latest release:" >&2
+  echo "$RELEASE_JSON" | head -n 3 >&2
+  exit 1
+}
+
+# All download links in the release
+ASSETS=$(printf '%s' "$RELEASE_JSON" \
+  | grep -o '"browser_download_url": *"[^"]*"' \
   | sed 's/.*"\(https[^"]*\)"$/\1/' || true)
+
+# The macOS Apple Silicon build (the file name has changed between releases)
+URL=$(printf '%s\n' "$ASSETS" | grep -i 'macos' \
+  | grep -iE 'apple-silicon|m1|arm64|aarch64' | head -n 1 || true)
+
 if [ -z "$URL" ]; then
-  URL="https://github.com/official-stockfish/Stockfish/releases/latest/download/stockfish-macos-m1-apple-silicon.tar"
+  echo "Couldn't find an Apple Silicon macOS build in the latest release." >&2
+  echo "These files were available:" >&2
+  printf '%s\n' "$ASSETS" | sed 's/^/  /' >&2
+  exit 1
 fi
 
 TMP=$(mktemp -d)
@@ -35,13 +49,22 @@ trap 'rm -rf "$TMP"' EXIT
 echo "Downloading $URL"
 curl -fL --progress-bar -o "$TMP/download" "$URL"
 
+mkdir -p "$TMP/x"
 case "$URL" in
-  *.tar) tar -xf "$TMP/download" -C "$TMP" ;;
-  *.zip) unzip -q "$TMP/download" -d "$TMP" ;;
-  *) cp "$TMP/download" "$TMP/stockfish-macos-download" ;;
+  *.tar|*.tar.gz|*.tgz) tar -xf "$TMP/download" -C "$TMP/x" ;;
+  *.zip) unzip -q "$TMP/download" -d "$TMP/x" ;;
+  *) cp "$TMP/download" "$TMP/x/stockfish" ;;
 esac
 
-BIN=$(find "$TMP" -type f -name 'stockfish-macos*' ! -name '*.tar' ! -name '*.zip' | head -n 1)
+# The engine is the largest Mach-O program in the download
+BIN=""
+BIGGEST=0
+while IFS= read -r f; do
+  if file "$f" | grep -q 'Mach-O'; then
+    SIZE=$(stat -f%z "$f")
+    if [ "$SIZE" -gt "$BIGGEST" ]; then BIGGEST=$SIZE; BIN=$f; fi
+  fi
+done < <(find "$TMP/x" -type f)
 if [ -z "$BIN" ]; then
   echo "Couldn't find the Stockfish program in the download." >&2
   exit 1
