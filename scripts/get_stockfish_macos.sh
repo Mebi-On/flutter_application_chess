@@ -65,18 +65,22 @@ esac
 # Find the Mach-O programs in the download, most likely first: ones named
 # like the engine, then the biggest. Each is tested on its own (the app runs
 # it on its own too) and the first that answers is kept.
-CANDIDATES=$(
-  find "$TMP/x" -type f | while IFS= read -r f; do
-    if file "$f" | grep -q 'Mach-O'; then
-      NAME=$(basename "$f")
-      case "$NAME" in
-        stockfish|stockfish-macos*) PRIORITY=0 ;;
-        *) PRIORITY=1 ;;
-      esac
-      printf '%s\t%s\t%s\n' "$PRIORITY" "$(stat -f%z "$f")" "$f"
+LIST="$TMP/candidates.txt"
+: > "$LIST"
+find "$TMP/x" -type f > "$TMP/files.txt"
+while IFS= read -r f; do
+  if file "$f" 2>/dev/null | grep 'Mach-O' >/dev/null; then
+    NAME=$(basename "$f")
+    PRIORITY=1
+    if [ "$NAME" = "stockfish" ] || [ "${NAME#stockfish-macos}" != "$NAME" ]; then
+      PRIORITY=0
     fi
-  done | sort -t "$(printf '\t')" -k1,1n -k2,2nr | cut -f3
-)
+    SIZE=$(stat -f%z "$f")
+    printf '%s %s %s\n' "$PRIORITY" "$SIZE" "$f" >> "$LIST"
+  fi
+done < "$TMP/files.txt"
+# Sort by priority, then biggest first; keep just the path (it may contain spaces)
+CANDIDATES=$(sort -k1,1n -k2,2nr "$LIST" | cut -d' ' -f3-)
 if [ -z "$CANDIDATES" ]; then
   echo "Couldn't find a Mac program in the download." >&2
   exit 1
@@ -90,7 +94,7 @@ while IFS= read -r BIN; do
   chmod +x "$DEST"
   xattr -d com.apple.quarantine "$DEST" 2>/dev/null || true
   OUTPUT=$(printf 'uci\nquit\n' | "$DEST" 2>&1 || true)
-  if printf '%s' "$OUTPUT" | grep -q uciok; then
+  if printf '%s' "$OUTPUT" | grep uciok >/dev/null; then
     echo "Stockfish is ready at $DEST (from $(basename "$BIN"))"
     echo "Now rebuild the app:  flutter run -d macos"
     exit 0
