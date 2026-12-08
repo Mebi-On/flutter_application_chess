@@ -1,62 +1,126 @@
-import "package:flutter/material.dart";
+import 'dart:math';
 
+import 'package:flutter/material.dart';
+import 'package:flutter_application_chess/board.dart';
 
-class HomeScreen extends StatefulWidget {
+const _logoAsset =
+    'lib/images/chess_piece_king_on_transparent_background__by_prussiaart_dcpnfcn-fullview.png';
+
+/// The start screen: logo plus the three main buttons.
+class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
 
-  @override
-  State<HomeScreen> createState() => _HomeScreenState();
-}
+  void _openGame(BuildContext context, {required bool vsComputer}) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => GameScreen(vsComputer: vsComputer)),
+    );
+  }
 
-class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
+    final screen = MediaQuery.sizeOf(context);
+    final logoRadius =
+        (min(screen.width, screen.height) * 0.2).clamp(48.0, 130.0).toDouble();
+    final textTheme = Theme.of(context).textTheme;
+
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Colors.grey,
-        title: const Text(
-          "Flutter Chess",
-          style: TextStyle(color: Colors.white),
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 380),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CircleAvatar(
+                    radius: logoRadius,
+                    backgroundColor: Colors.white,
+                    backgroundImage: const AssetImage(_logoAsset),
+                  ),
+                  const SizedBox(height: 24),
+                  Text(
+                    'Flutter Chess',
+                    style: textTheme.headlineMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Play the computer or a friend',
+                    style: textTheme.bodyMedium?.copyWith(color: Colors.white60),
+                  ),
+                  const SizedBox(height: 36),
+                  _MenuButton(
+                    icon: Icons.computer,
+                    label: 'Play vs Computer',
+                    onPressed: null,
+                  ),
+                  const _ButtonNote('Coming soon'),
+                  const SizedBox(height: 12),
+                  _MenuButton(
+                    icon: Icons.people_alt_outlined,
+                    label: 'Play vs Friend',
+                    onPressed: () => _openGame(context, vsComputer: false),
+                  ),
+                  const SizedBox(height: 12),
+                  _MenuButton(
+                    icon: Icons.settings_outlined,
+                    label: 'Settings',
+                    outlined: true,
+                    onPressed: null,
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
-      ),
-      body: GridView.count(
-        crossAxisCount: 2,
-        shrinkWrap: true,
-        children:  [
-          buildGameType('Player vs Computer', Icons.computer, (){
-            print ('Player vs Computer');
-          }
-          ),
-          buildGameType('Player vs Player', Icons.person, (){
-            print ('Player vs Computer');
-          }
-          ),
-          buildGameType('Settings', Icons.settings, (){
-            print ('Player vs Computer');
-          }
-          ),
-          buildGameType('label', Icons.star_border, (){
-            print ('Player vs Computer');
-          }
-          ),
-        ],
       ),
     );
   }
 }
 
-Widget buildGameType(String lable, IconData? icon, Function() onTap){
-  return InkWell(
-    onTap: onTap,
-    child: Card(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon (icon),
-                  const SizedBox(height: 15),
-                  Text(lable, style: const TextStyle(fontWeight: FontWeight.bold))
-                ],
-              ),
-            ),
-  );
+class _MenuButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback? onPressed;
+  final bool outlined;
+
+  const _MenuButton({
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+    this.outlined = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final button = outlined
+        ? OutlinedButton.icon(
+            onPressed: onPressed, icon: Icon(icon), label: Text(label))
+        : FilledButton.icon(
+            onPressed: onPressed, icon: Icon(icon), label: Text(label));
+    return SizedBox(width: double.infinity, height: 56, child: button);
+  }
+}
+
+/// Small grey line under a button, e.g. why it's disabled.
+class _ButtonNote extends StatelessWidget {
+  final String text;
+
+  const _ButtonNote(this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Text(
+        text,
+        textAlign: TextAlign.center,
+        style: const TextStyle(color: Colors.white54, fontSize: 13),
+      ),
+    );
+  }
 }
