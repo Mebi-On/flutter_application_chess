@@ -32,9 +32,15 @@ ASSETS=$(printf '%s' "$RELEASE_JSON" \
   | grep -o '"browser_download_url": *"[^"]*"' \
   | sed 's/.*"\(https[^"]*\)"$/\1/' || true)
 
-# The macOS Apple Silicon build (the file name has changed between releases)
-URL=$(printf '%s\n' "$ASSETS" | grep -i 'macos' \
+# The macOS build that runs on Apple Silicon. The file name has changed
+# between releases: older ones have "m1-apple-silicon", newer ones a single
+# "universal" build for every Mac.
+MAC_ASSETS=$(printf '%s\n' "$ASSETS" | grep -i 'macos' || true)
+URL=$(printf '%s\n' "$MAC_ASSETS" \
   | grep -iE 'apple-silicon|m1|arm64|aarch64' | head -n 1 || true)
+if [ -z "$URL" ]; then
+  URL=$(printf '%s\n' "$MAC_ASSETS" | grep -i 'universal' | head -n 1 || true)
+fi
 
 if [ -z "$URL" ]; then
   echo "Couldn't find an Apple Silicon macOS build in the latest release." >&2
@@ -56,32 +62,45 @@ case "$URL" in
   *) cp "$TMP/download" "$TMP/x/stockfish" ;;
 esac
 
-# The engine is the largest Mach-O program in the download
-BIN=""
-BIGGEST=0
-while IFS= read -r f; do
-  if file "$f" | grep -q 'Mach-O'; then
-    SIZE=$(stat -f%z "$f")
-    if [ "$SIZE" -gt "$BIGGEST" ]; then BIGGEST=$SIZE; BIN=$f; fi
-  fi
-done < <(find "$TMP/x" -type f)
-if [ -z "$BIN" ]; then
-  echo "Couldn't find the Stockfish program in the download." >&2
+# Find the Mach-O programs in the download, most likely first: ones named
+# like the engine, then the biggest. Each is tested on its own (the app runs
+# it on its own too) and the first that answers is kept.
+CANDIDATES=$(
+  find "$TMP/x" -type f | while IFS= read -r f; do
+    if file "$f" | grep -q 'Mach-O'; then
+      NAME=$(basename "$f")
+      case "$NAME" in
+        stockfish|stockfish-macos*) PRIORITY=0 ;;
+        *) PRIORITY=1 ;;
+      esac
+      printf '%s\t%s\t%s\n' "$PRIORITY" "$(stat -f%z "$f")" "$f"
+    fi
+  done | sort -t "$(printf '\t')" -k1,1n -k2,2nr | cut -f3
+)
+if [ -z "$CANDIDATES" ]; then
+  echo "Couldn't find a Mac program in the download." >&2
   exit 1
 fi
 
 mkdir -p "$DEST_DIR"
-cp "$BIN" "$DEST"
-chmod +x "$DEST"
-xattr -d com.apple.quarantine "$DEST" 2>/dev/null || true
-
 echo "Checking the engine starts..."
-OUTPUT=$(printf 'uci\nquit\n' | "$DEST" 2>&1 || true)
-if printf '%s' "$OUTPUT" | grep -q uciok; then
-  echo "Stockfish is ready at $DEST"
-  echo "Now rebuild the app:  flutter run -d macos"
-else
-  echo "Downloaded, but the engine didn't answer a test command:" >&2
-  printf '%s\n' "$OUTPUT" | head -n 5 >&2
-  exit 1
-fi
+LAST_OUTPUT=""
+while IFS= read -r BIN; do
+  cp "$BIN" "$DEST"
+  chmod +x "$DEST"
+  xattr -d com.apple.quarantine "$DEST" 2>/dev/null || true
+  OUTPUT=$(printf 'uci\nquit\n' | "$DEST" 2>&1 || true)
+  if printf '%s' "$OUTPUT" | grep -q uciok; then
+    echo "Stockfish is ready at $DEST (from $(basename "$BIN"))"
+    echo "Now rebuild the app:  flutter run -d macos"
+    exit 0
+  fi
+  LAST_OUTPUT=$OUTPUT
+done <<< "$CANDIDATES"
+
+rm -f "$DEST"
+echo "Downloaded, but none of the programs answered a test command." >&2
+echo "Files in the download:" >&2
+find "$TMP/x" -type f | sed "s|$TMP/x/|  |" >&2
+printf 'Last output:\n%s\n' "$LAST_OUTPUT" | head -n 6 >&2
+exit 1
