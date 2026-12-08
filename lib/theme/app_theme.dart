@@ -6,13 +6,29 @@ class AppColors {
   static const surface = Color(0xFF262421);
   static const accent = Color(0xFF81B64C);
 
-  // Board
-  static const lightSquare = Color(0xFFEBECD0);
-  static const darkSquare = Color(0xFF779556);
-  static const selected = Color(0xB3F6F669); // yellow, mostly opaque
-  static const lastMove = Color(0x66F6F669); // yellow, faint
-  static const moveHint = Color(0x33000000); // dots and rings for legal moves
+  // Board (classic grey, like the original version).
+  // "lightSquare" is a8/h1's colour; in the original that was the darker grey.
+  static const lightSquare = Color(0xFF757575); // grey 600
+  static const darkSquare = Color(0xFFD6D6D6); // grey 350
+  static const selected = Color(0xFF4CAF50); // green
+  static const validMove = Color(0xFF81C784); // light green inset
+  static const lastMove = Color(0x40FFEB3B); // faint yellow
+  static const moveHint = Color(0x33000000); // dots and rings (modern style)
   static const check = Color(0xFFE53935);
+}
+
+/// Switches for how the board looks. Flip these to try the modern style.
+class BoardStyle {
+  /// Solid white/black piece silhouettes (original look) instead of the
+  /// detailed white-*.png / black-*.png images.
+  static const classicPieces = true;
+
+  /// Green inset squares for legal moves (original look) instead of
+  /// dots and rings.
+  static const classicMoveHints = true;
+
+  /// a-h and 1-8 labels around the edge of the board.
+  static const showCoordinates = false;
 }
 
 class AppTheme {

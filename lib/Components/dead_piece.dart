@@ -22,7 +22,11 @@ class CapturedPieces extends StatelessWidget {
             SizedBox(
               width: pieceSize,
               height: pieceSize,
-              child: Opacity(opacity: 0.85, child: PieceImage(piece: piece)),
+              // Captured pieces are drawn in grey, like the original
+              child: PieceImage(
+                piece: piece,
+                tint: piece.isWhite ? Colors.grey[400] : Colors.grey[700],
+              ),
             ),
         ],
       ),

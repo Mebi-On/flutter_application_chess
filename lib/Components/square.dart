@@ -67,13 +67,19 @@ class Square extends StatelessWidget {
                     ]),
                   ),
                 ),
-              if (rankLabel != null)
+              // Original style: legal moves get a light-green inset
+              if (isValidMove && showHint && BoardStyle.classicMoveHints)
+                Padding(
+                  padding: EdgeInsets.all(size * 0.08),
+                  child: const ColoredBox(color: AppColors.validMove),
+                ),
+              if (rankLabel != null && BoardStyle.showCoordinates)
                 Positioned(
                   left: size * 0.06,
                   top: size * 0.05,
                   child: Text(rankLabel!, style: labelStyle),
                 ),
-              if (fileLabel != null)
+              if (fileLabel != null && BoardStyle.showCoordinates)
                 Positioned(
                   right: size * 0.06,
                   bottom: size * 0.05,
@@ -84,8 +90,8 @@ class Square extends StatelessWidget {
                   padding: EdgeInsets.all(size * 0.06),
                   child: PieceImage(piece: piece!),
                 ),
-              // Legal-move hint: a dot on empty squares, a ring around captures
-              if (isValidMove && showHint)
+              // Modern style: a dot on empty squares, a ring around captures
+              if (isValidMove && showHint && !BoardStyle.classicMoveHints)
                 Center(
                   child: piece == null
                       ? Container(
