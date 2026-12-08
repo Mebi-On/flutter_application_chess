@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_application_chess/home.dart';
+import 'package:flutter_application_chess/settings/app_settings.dart';
 import 'package:flutter_application_chess/theme/app_theme.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await AppSettings.instance.load();
   runApp(const MainApp());
 }
 

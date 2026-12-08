@@ -5,7 +5,9 @@ import 'package:flutter_application_chess/Components/dead_piece.dart';
 import 'package:flutter_application_chess/Components/promotion_dialog.dart';
 import 'package:flutter_application_chess/Components/square.dart';
 import 'package:flutter_application_chess/chess/chess_logic.dart';
+import 'package:flutter_application_chess/settings/app_settings.dart';
 import 'package:flutter_application_chess/theme/app_theme.dart';
+import 'package:flutter_application_chess/values/constants.dart';
 
 /// The game screen: board, captured pieces, status line and controls.
 class GameScreen extends StatefulWidget {
@@ -43,8 +45,19 @@ class _GameScreenState extends State<GameScreen> {
     game = ChessGame();
     _clearSelection();
     _gameOverShown = false;
-    humanIsWhite = true;
-    flipped = false;
+
+    // Your colour comes from Settings; Random is picked fresh every game.
+    // Playing Black starts with the board flipped so you're at the bottom.
+    if (widget.vsComputer) {
+      humanIsWhite = switch (AppSettings.instance.playerColor) {
+        PlayerColor.white => true,
+        PlayerColor.black => false,
+        PlayerColor.random => Random().nextBool(),
+      };
+    } else {
+      humanIsWhite = true;
+    }
+    flipped = !humanIsWhite;
   }
 
   void _newGame() {
@@ -342,7 +355,7 @@ class _GameScreenState extends State<GameScreen> {
               isSelected: row == selectedRow && col == selectedCol,
               isValidMove:
                   selectedMoves.any((m) => m.toRow == row && m.toCol == col),
-              showHint: true,
+              showHint: AppSettings.instance.showMoveHints,
               isLastMove: isLastMove,
               isCheckedKing: inCheck &&
                   piece != null &&

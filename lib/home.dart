@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_application_chess/board.dart';
+import 'package:flutter_application_chess/settings_screen.dart';
 
 const _logoAsset =
     'lib/images/chess_piece_king_on_transparent_background__by_prussiaart_dcpnfcn-fullview.png';
@@ -70,7 +71,10 @@ class HomeScreen extends StatelessWidget {
                     icon: Icons.settings_outlined,
                     label: 'Settings',
                     outlined: true,
-                    onPressed: null,
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const SettingsScreen()),
+                    ),
                   ),
                 ],
               ),
