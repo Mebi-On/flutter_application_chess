@@ -43,22 +43,14 @@ if [ "$DEPLOY_VERCEL" = "yes" ]; then
   fi
 fi
 
-# Keep the link to the Vercel project (build/web/.vercel) across rebuilds,
-# so `vercel deploy` doesn't ask which project to use every time
-LINK_BACKUP="build/.vercel-link"
-if [ -d "$OUT/.vercel" ]; then
-  rm -rf "$LINK_BACKUP"
-  mv "$OUT/.vercel" "$LINK_BACKUP"
-fi
-
 # --no-web-resources-cdn bundles Flutter's renderer files with the site
 # instead of loading them from Google's servers, so nothing is needed online.
 flutter build web --release --no-web-resources-cdn \
   "${FLUTTER_ARGS[@]+"${FLUTTER_ARGS[@]}"}"
 
-if [ -d "$LINK_BACKUP" ] && [ ! -d "$OUT/.vercel" ]; then
-  mv "$LINK_BACKUP" "$OUT/.vercel"
-fi
+# Hidden files are never part of the website. Tools can leave them here
+# (Vercel once wrote a .env.local with a login token), so remove them.
+find "$OUT" -mindepth 1 -name '.*' -prune -exec rm -rf {} +
 
 if [ ! -f "$OUT/stockfish/stockfish-19-lite-single.wasm" ]; then
   echo "The Stockfish files are missing from $OUT/stockfish." >&2
@@ -67,8 +59,8 @@ if [ ! -f "$OUT/stockfish/stockfish-19-lite-single.wasm" ]; then
 fi
 
 # A fingerprint of this build. When it changes, browsers fetch the new files.
-VERSION=$(cd "$OUT" && find . -type f ! -name sw.js ! -name .htaccess \
-  ! -name vercel.json ! -path './.vercel/*' -print0 \
+VERSION=$(cd "$OUT" && find . -type f ! -path '*/.*' ! -name sw.js \
+  ! -name vercel.json -print0 \
   | LC_ALL=C sort -z | xargs -0 shasum | shasum | cut -c1-12)
 
 # Files downloaded and stored on the first visit, so the app and Stockfish
@@ -79,7 +71,7 @@ for arg in "$@"; do
   if [ "$arg" = "--wasm" ]; then SKIP_SKWASM="no-file-has-this-name"; fi
 done
 PRECACHE=$(cd "$OUT" && find . -type f \
-    ! -name sw.js ! -name .htaccess ! -name vercel.json ! -path './.vercel/*' \
+    ! -path '*/.*' ! -name sw.js ! -name vercel.json \
     ! -name '*.map' ! -name '*.symbols' \
     ! -name "${SKIP_SKWASM}*" \
   | sed 's|^\./||' | LC_ALL=C sort | sed 's/.*/  "&",/')
@@ -179,16 +171,37 @@ cat > "$OUT/vercel.json" <<'EOF'
 EOF
 
 if [ "$DEPLOY_VERCEL" = "yes" ]; then
+  # Deploy a copy that lives outside this git project. Inside it, Vercel
+  # links the whole repository and uploads everything (hundreds of MB,
+  # including the macOS engine), instead of just the website.
+  STAGE="${TMPDIR:-/tmp}/flutter-chess-vercel"
+  LINK_SAVE="build/vercel-link"   # remembers which Vercel project to use
+  rm -rf "$STAGE"
+  mkdir -p "$STAGE"
+  cp -R "$OUT/." "$STAGE/"
+  find "$STAGE" -mindepth 1 -name '.*' -prune -exec rm -rf {} +
+  if [ -d "$LINK_SAVE" ]; then cp -R "$LINK_SAVE" "$STAGE/.vercel"; fi
+  # Never upload environment files, even if Vercel creates one
+  printf '.env*\n' > "$STAGE/.vercelignore"
+
   echo
   echo "Deploying build $VERSION to Vercel..."
-  echo "(The first time, Vercel asks you to log in and name the project.)"
-  "${VERCEL[@]}" deploy "$OUT" --prod
+  echo "If asked, link to your existing project and say no to pulling"
+  echo "environment variables (the site doesn't use any)."
+  (cd "$STAGE" && "${VERCEL[@]}" deploy --prod)
+
+  if [ -d "$STAGE/.vercel" ]; then
+    rm -rf "$LINK_SAVE"
+    mkdir -p "$LINK_SAVE"
+    cp "$STAGE/.vercel/project.json" "$LINK_SAVE/" 2>/dev/null || true
+  fi
+  rm -f "$STAGE"/.env*
   exit 0
 fi
 
 ZIP="build/flutter_chess_web.zip"
 rm -f "$ZIP"
-(cd "$OUT" && zip -qr "../flutter_chess_web.zip" . -x '.vercel/*')
+(cd "$OUT" && zip -qr "../flutter_chess_web.zip" . -x '.env*' '.vercel/*' '*/.*')
 
 echo
 echo "Done (version $VERSION)."
