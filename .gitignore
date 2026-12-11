@@ -45,3 +45,6 @@ app.*.map.json
 # Android build output
 android/app/.cxx/
 android/build/
+
+# Stockfish engine for macOS (download with scripts/get_stockfish_macos.sh)
+macos/stockfish/

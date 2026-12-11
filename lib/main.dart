@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_application_chess/play_screen.dart';
-///import 'package:flutter_application_chess/Pages/home.dart';
-// ignore: duplicate_import
-import 'play_screen.dart'; 
+import 'package:flutter_application_chess/home.dart';
+import 'package:flutter_application_chess/settings/app_settings.dart';
+import 'package:flutter_application_chess/theme/app_theme.dart';
 
-
-
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await AppSettings.instance.load();
   runApp(const MainApp());
 }
 
@@ -15,11 +14,11 @@ class MainApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const MaterialApp(
+    return MaterialApp(
+      title: 'Flutter Chess',
       debugShowCheckedModeBanner: false,
-      home:  PlayScreen(),// Board() to test chess game 
-                         // HomeScreen() to test Home screen 
-                         //PlayScreen()
+      theme: AppTheme.dark,
+      home: const HomeScreen(),
     );
   }
 }
