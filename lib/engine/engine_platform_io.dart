@@ -31,7 +31,7 @@ Future<UciConnection> openEngineConnection() async {
 }
 
 /// Stockfish built into the app by the `stockfish` package (phones).
-class _PackageConnection implements UciConnection {
+class _PackageConnection extends UciConnection {
   final Stockfish _stockfish;
 
   _PackageConnection(this._stockfish);
@@ -53,7 +53,7 @@ class _PackageConnection implements UciConnection {
 }
 
 /// Stockfish running as a separate program (macOS).
-class _ProcessConnection implements UciConnection {
+class _ProcessConnection extends UciConnection {
   final Process _process;
   final Stream<String> _lines;
 

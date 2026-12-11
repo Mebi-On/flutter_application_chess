@@ -16,8 +16,31 @@ flutter test           # rules engine tests
 | Platform        | How the engine runs                                    |
 |-----------------|--------------------------------------------------------|
 | Android, iOS    | Built in through the [`stockfish`](https://pub.dev/packages/stockfish) package |
-| macOS (Apple Silicon) | The official Stockfish program, bundled into the app |
-| Web, Windows, Linux | Not available (the button is greyed out)          |
+| macOS           | The official Stockfish program, bundled into the app   |
+| Web             | Stockfish compiled to WebAssembly ([stockfish.js](https://github.com/nmrugg/stockfish.js), "lite single-threaded" build in `web/stockfish/`), running in the visitor's browser |
+| Windows, Linux  | Not available (the button is greyed out)               |
+
+Stockfish always runs on the player's own device, so Play vs Computer needs
+no server and works offline.
+
+### Website (e.g. GoDaddy)
+
+```bash
+bash scripts/build_web.sh                      # site at yoursite.com/
+bash scripts/build_web.sh --base-href /chess/  # site at yoursite.com/chess/
+```
+
+This builds the site, bundles everything it needs (no files are loaded from
+Google's servers), adds an offline service worker (`sw.js`) and an
+`.htaccess` with the right file types, and zips it all into
+`build/flutter_chess_web.zip`. Upload the zip to `public_html` (or a
+subfolder) in cPanel's File Manager and extract it there.
+
+After the first visit the site, including Play vs Computer, works with no
+internet connection. This needs the site to be served over **https**
+(service workers don't run on plain http). The web engine is the smaller
+"lite" Stockfish: weaker than the full one, but still far stronger than any
+human, and only about 1.9 MB.
 
 ### macOS setup (once)
 
@@ -53,6 +76,8 @@ Difficulty values are in `lib/values/constants.dart`.
 
 ## Licence note
 
-Stockfish, and the `stockfish` package, are licensed under the GNU GPL v3.
-That's fine for personal use and public source code. If you distribute the
-app, it has to be released under GPL-compatible terms.
+Stockfish, the `stockfish` package and stockfish.js are licensed under the
+GNU GPL v3 (see `web/stockfish/COPYING.txt`). That's fine for personal use
+and public source code. If you distribute the app, including by putting the
+website online, it has to be released under GPL-compatible terms, with the
+source available (a public GitHub repo linked from the site covers this).

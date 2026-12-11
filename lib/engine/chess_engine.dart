@@ -1,7 +1,10 @@
 import 'dart:async';
 
+// Picks the engine code for this platform: native (phones, macOS),
+// browser (WebAssembly), or a stub that reports "not available".
 import 'package:flutter_application_chess/engine/engine_platform_stub.dart'
     if (dart.library.io) 'package:flutter_application_chess/engine/engine_platform_io.dart'
+    if (dart.library.js_interop) 'package:flutter_application_chess/engine/engine_platform_web.dart'
     as platform;
 import 'package:flutter_application_chess/engine/uci_connection.dart';
 import 'package:flutter_application_chess/values/constants.dart';
@@ -103,8 +106,7 @@ class ChessEngine {
       },
       onDone: () {
         if (!completer.isCompleted) {
-          completer.completeError(
-              const EngineUnavailable('Stockfish stopped unexpectedly.'));
+          completer.completeError(EngineUnavailable(connection.stoppedMessage));
         }
       },
     );

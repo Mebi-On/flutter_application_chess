@@ -3,6 +3,9 @@ abstract class UciConnection {
   /// Every line Stockfish prints. Must be a broadcast stream.
   Stream<String> get lines;
 
+  /// Shown if [lines] ends while we're waiting for a reply.
+  String get stoppedMessage => 'Stockfish stopped unexpectedly.';
+
   void send(String command);
 
   void close();
