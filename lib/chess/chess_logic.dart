@@ -635,6 +635,10 @@ class ChessGame {
   }
 
   ChessPosition get position => _positions.last;
+
+  /// How many positions are kept (one per move played, plus the start).
+  /// Used by tests to check the history doesn't grow on its own.
+  int get positionCount => _positions.length;
   List<Move> get moves => List.unmodifiable(_moves);
   Move? get lastMove => _moves.isEmpty ? null : _moves.last;
   GameResult? get result => _result;

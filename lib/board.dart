@@ -56,6 +56,15 @@ class _GameScreenState extends State<GameScreen> {
     });
   }
 
+  @override
+  void dispose() {
+    // Ignore any move the computer is still working on. (This screen owns
+    // no controllers, timers or stream subscriptions that need closing:
+    // the engine is shared by the whole app and cleans up after itself.)
+    _searchId++;
+    super.dispose();
+  }
+
   /// Puts everything back to the start of a new game (no setState).
   void _resetState() {
     game = ChessGame();

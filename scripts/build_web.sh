@@ -91,6 +91,8 @@ self.addEventListener('install', (event) => {
     caches.open(CACHE)
       .then((cache) => cache.addAll(PRECACHE))
       .then(() => self.skipWaiting())
+      // Not enough space for the offline copy: the site still works online
+      .catch(() => caches.delete(CACHE))
   );
 });
 
@@ -123,7 +125,8 @@ self.addEventListener('fetch', (event) => {
       fetch(request)
         .then((response) => {
           const copy = response.clone();
-          caches.open(CACHE).then((cache) => cache.put('./', copy));
+          // If the device is out of space, just skip saving the copy
+          caches.open(CACHE).then((cache) => cache.put('./', copy)).catch(() => {});
           return response;
         })
         .catch(() => caches.match('./'))
@@ -136,7 +139,7 @@ self.addEventListener('fetch', (event) => {
     caches.match(request).then((cached) => cached || fetch(request).then((response) => {
       if (response.ok || response.type === 'opaque') {
         const copy = response.clone();
-        caches.open(CACHE).then((cache) => cache.put(request, copy));
+        caches.open(CACHE).then((cache) => cache.put(request, copy)).catch(() => {});
       }
       return response;
     }))

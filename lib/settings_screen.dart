@@ -20,6 +20,25 @@ class SettingsScreen extends StatelessWidget {
               child: ListView(
                 padding: const EdgeInsets.all(20),
                 children: [
+                  // Shown if a change couldn't be saved (e.g. device full)
+                  if (settings.saveProblem != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 20),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(Icons.warning_amber_rounded,
+                              color: Colors.amber),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              settings.saveProblem!,
+                              style: const TextStyle(color: Colors.amber),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   const _SectionTitle(
                     'Your colour',
                     'Used when you play against the computer',
