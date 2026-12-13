@@ -36,6 +36,21 @@ Google's servers), adds an offline service worker (`sw.js`) and an
 `build/flutter_chess_web.zip`. Upload the zip to `public_html` (or a
 subfolder) in cPanel's File Manager and extract it there.
 
+### Website on Vercel
+
+```bash
+npm i -g vercel                     # once
+bash scripts/build_web.sh --vercel  # build and deploy
+```
+
+The site is built on your computer and the finished files are uploaded
+(Vercel's build servers don't have Flutter). The first deploy asks you to log
+in and name the project; later deploys reuse that. Vercel serves the site
+over https automatically. The build includes a `vercel.json` (Vercel ignores
+`.htaccess`) so browsers always check for a new version.
+
+### Offline
+
 After the first visit the site, including Play vs Computer, works with no
 internet connection. This needs the site to be served over **https**
 (service workers don't run on plain http). The web engine is the smaller

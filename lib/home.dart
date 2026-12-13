@@ -10,6 +10,17 @@ import 'package:flutter_application_chess/values/constants.dart';
 const _logoAsset =
     'lib/images/chess_piece_king_on_transparent_background__by_prussiaart_dcpnfcn-fullview.png';
 
+/// The logo file is 900x900 (about 3 MB once decoded), but it's shown at
+/// most 260 points wide. Decoding it at the size it's shown keeps it small
+/// in memory. The size is rounded up to a step of 128 pixels so resizing a
+/// window doesn't fill the image cache with many slightly different copies.
+ImageProvider logoImage(double radius, double devicePixelRatio) {
+  const step = 128;
+  final pixels = (radius * 2 * devicePixelRatio).ceil();
+  final size = min(900, ((pixels + step - 1) ~/ step) * step);
+  return ResizeImage(const AssetImage(_logoAsset), width: size, height: size);
+}
+
 /// The start screen: logo plus the three main buttons.
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -42,7 +53,8 @@ class HomeScreen extends StatelessWidget {
                   CircleAvatar(
                     radius: logoRadius,
                     backgroundColor: Colors.white,
-                    backgroundImage: const AssetImage(_logoAsset),
+                    backgroundImage: logoImage(
+                        logoRadius, MediaQuery.devicePixelRatioOf(context)),
                   ),
                   const SizedBox(height: 24),
                   Text(

@@ -5,16 +5,52 @@
 # Usage, from the project folder:
 #   bash scripts/build_web.sh                      # site at yoursite.com/
 #   bash scripts/build_web.sh --base-href /chess/  # site at yoursite.com/chess/
+#   bash scripts/build_web.sh --vercel             # build and deploy to Vercel
 #
-# Then upload build/flutter_chess_web.zip and extract it on the server.
+# Without --vercel, upload build/flutter_chess_web.zip and extract it on the
+# server (e.g. GoDaddy). Other options are passed on to `flutter build web`.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 OUT="build/web"
 
+# Pick out --vercel; everything else goes to flutter
+DEPLOY_VERCEL=no
+FLUTTER_ARGS=()
+for arg in "$@"; do
+  if [ "$arg" = "--vercel" ]; then
+    DEPLOY_VERCEL=yes
+  else
+    FLUTTER_ARGS+=("$arg")
+  fi
+done
+
+if [ "$DEPLOY_VERCEL" = "yes" ]; then
+  for arg in "${FLUTTER_ARGS[@]+"${FLUTTER_ARGS[@]}"}"; do
+    case "$arg" in
+      --base-href*)
+        echo "Note: Vercel serves the site from the root of its address," >&2
+        echo "so --base-href usually isn't needed with --vercel." >&2 ;;
+    esac
+  done
+  if command -v vercel >/dev/null 2>&1; then
+    VERCEL=(vercel)
+  elif command -v npx >/dev/null 2>&1; then
+    VERCEL=(npx --yes vercel)
+  else
+    echo "The Vercel CLI isn't installed. Install it with: npm i -g vercel" >&2
+    exit 1
+  fi
+fi
+
 # --no-web-resources-cdn bundles Flutter's renderer files with the site
 # instead of loading them from Google's servers, so nothing is needed online.
-flutter build web --release --no-web-resources-cdn "$@"
+flutter build web --release --no-web-resources-cdn \
+  "${FLUTTER_ARGS[@]+"${FLUTTER_ARGS[@]}"}"
+
+# Hidden files are never part of the website. Tools can leave them here
+# (Vercel once wrote a .env.local with a login token), so remove them.
+find "$OUT" -mindepth 1 -name '.*' -prune -exec rm -rf {} +
 
 if [ ! -f "$OUT/stockfish/stockfish-19-lite-single.wasm" ]; then
   echo "The Stockfish files are missing from $OUT/stockfish." >&2
@@ -23,7 +59,8 @@ if [ ! -f "$OUT/stockfish/stockfish-19-lite-single.wasm" ]; then
 fi
 
 # A fingerprint of this build. When it changes, browsers fetch the new files.
-VERSION=$(cd "$OUT" && find . -type f ! -name sw.js ! -name .htaccess -print0 \
+VERSION=$(cd "$OUT" && find . -type f ! -path '*/.*' ! -name sw.js \
+  ! -name vercel.json -print0 \
   | LC_ALL=C sort -z | xargs -0 shasum | shasum | cut -c1-12)
 
 # Files downloaded and stored on the first visit, so the app and Stockfish
@@ -34,7 +71,8 @@ for arg in "$@"; do
   if [ "$arg" = "--wasm" ]; then SKIP_SKWASM="no-file-has-this-name"; fi
 done
 PRECACHE=$(cd "$OUT" && find . -type f \
-    ! -name sw.js ! -name .htaccess ! -name '*.map' ! -name '*.symbols' \
+    ! -path '*/.*' ! -name sw.js ! -name vercel.json \
+    ! -name '*.map' ! -name '*.symbols' \
     ! -name "${SKIP_SKWASM}*" \
   | sed 's|^\./||' | LC_ALL=C sort | sed 's/.*/  "&",/')
 
@@ -53,6 +91,8 @@ self.addEventListener('install', (event) => {
     caches.open(CACHE)
       .then((cache) => cache.addAll(PRECACHE))
       .then(() => self.skipWaiting())
+      // Not enough space for the offline copy: the site still works online
+      .catch(() => caches.delete(CACHE))
   );
 });
 
@@ -85,7 +125,8 @@ self.addEventListener('fetch', (event) => {
       fetch(request)
         .then((response) => {
           const copy = response.clone();
-          caches.open(CACHE).then((cache) => cache.put('./', copy));
+          // If the device is out of space, just skip saving the copy
+          caches.open(CACHE).then((cache) => cache.put('./', copy)).catch(() => {});
           return response;
         })
         .catch(() => caches.match('./'))
@@ -98,7 +139,7 @@ self.addEventListener('fetch', (event) => {
     caches.match(request).then((cached) => cached || fetch(request).then((response) => {
       if (response.ok || response.type === 'opaque') {
         const copy = response.clone();
-        caches.open(CACHE).then((cache) => cache.put(request, copy));
+        caches.open(CACHE).then((cache) => cache.put(request, copy)).catch(() => {});
       }
       return response;
     }))
@@ -119,11 +160,54 @@ AddType text/javascript .js .mjs
 </IfModule>
 EOF
 
+# The same settings for Vercel, which doesn't read .htaccess (it already
+# serves .wasm and .js files with the right types)
+cat > "$OUT/vercel.json" <<'EOF'
+{
+  "headers": [
+    {
+      "source": "/(sw.js|index.html|flutter_bootstrap.js|version.json|manifest.json)",
+      "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+    }
+  ]
+}
+EOF
+
+if [ "$DEPLOY_VERCEL" = "yes" ]; then
+  # Deploy a copy that lives outside this git project. Inside it, Vercel
+  # links the whole repository and uploads everything (hundreds of MB,
+  # including the macOS engine), instead of just the website.
+  STAGE="${TMPDIR:-/tmp}/flutter-chess-vercel"
+  LINK_SAVE="build/vercel-link"   # remembers which Vercel project to use
+  rm -rf "$STAGE"
+  mkdir -p "$STAGE"
+  cp -R "$OUT/." "$STAGE/"
+  find "$STAGE" -mindepth 1 -name '.*' -prune -exec rm -rf {} +
+  if [ -d "$LINK_SAVE" ]; then cp -R "$LINK_SAVE" "$STAGE/.vercel"; fi
+  # Never upload environment files, even if Vercel creates one
+  printf '.env*\n' > "$STAGE/.vercelignore"
+
+  echo
+  echo "Deploying build $VERSION to Vercel..."
+  echo "If asked, link to your existing project and say no to pulling"
+  echo "environment variables (the site doesn't use any)."
+  (cd "$STAGE" && "${VERCEL[@]}" deploy --prod)
+
+  if [ -d "$STAGE/.vercel" ]; then
+    rm -rf "$LINK_SAVE"
+    mkdir -p "$LINK_SAVE"
+    cp "$STAGE/.vercel/project.json" "$LINK_SAVE/" 2>/dev/null || true
+  fi
+  rm -f "$STAGE"/.env*
+  exit 0
+fi
+
 ZIP="build/flutter_chess_web.zip"
 rm -f "$ZIP"
-(cd "$OUT" && zip -qr "../flutter_chess_web.zip" .)
+(cd "$OUT" && zip -qr "../flutter_chess_web.zip" . -x '.env*' '.vercel/*' '*/.*')
 
 echo
 echo "Done (version $VERSION)."
-echo "Upload $ZIP to your site's folder (e.g. public_html) and extract it there."
+echo "Upload $ZIP to your site's folder (e.g. public_html) and extract it there,"
+echo "or deploy to Vercel with:  bash scripts/build_web.sh --vercel"
 echo "Offline play needs the site to be served over https."

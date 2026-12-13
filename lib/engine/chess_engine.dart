@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 // Picks the engine code for this platform: native (phones, macOS),
 // browser (WebAssembly), or a stub that reports "not available".
 import 'package:flutter_application_chess/engine/engine_platform_stub.dart'
@@ -10,22 +11,43 @@ import 'package:flutter_application_chess/engine/uci_connection.dart';
 import 'package:flutter_application_chess/values/constants.dart';
 
 export 'package:flutter_application_chess/engine/uci_connection.dart'
-    show EngineUnavailable;
+    show EngineUnavailable, UciConnection;
+
+/// Memory Stockfish may use for its search table, in MB. Set explicitly so
+/// the engine's memory use is fixed and small on every platform.
+const int engineHashMb = 16;
 
 /// The app's single Stockfish. It starts the first time it's needed and
 /// stays running while the app is open (the phone package only allows one
 /// engine at a time, so it's never stopped and restarted between games).
+/// If it stops or stops answering, the next request starts a fresh one.
 class ChessEngine {
-  ChessEngine._();
+  ChessEngine._(this._open, this._unavailableReason);
 
-  static final ChessEngine instance = ChessEngine._();
+  /// An engine that talks to [open]'s connection instead of the real
+  /// Stockfish. For tests.
+  @visibleForTesting
+  ChessEngine.withConnection(
+    Future<UciConnection> Function() open, {
+    String? Function()? unavailableReason,
+  }) : this._(open, unavailableReason ?? () => null);
+
+  /// The engine the app uses. Tests can replace it.
+  static ChessEngine instance = ChessEngine._(
+    platform.openEngineConnection,
+    platform.engineUnavailableReason,
+  );
+
+  final Future<UciConnection> Function() _open;
+  final String? Function() _unavailableReason;
 
   /// Why the computer can't play on this device, or null if it can.
-  String? get unavailableReason => platform.engineUnavailableReason();
+  String? get unavailableReason => _unavailableReason();
 
   bool get isAvailable => unavailableReason == null;
 
   Future<UciConnection>? _starting;
+  UciConnection? _current;
 
   /// Engine commands run one after another, so the reply to one search can
   /// never be mistaken for the reply to another.
@@ -49,14 +71,35 @@ class ChessEngine {
   }
 
   Future<UciConnection> _startConnection() async {
-    final connection = await platform.openEngineConnection();
+    final connection = await _open();
+    _current = connection;
+    // If this engine ever stops, forget it so the next request starts a new
+    // one (one listener per engine, removed when its output ends)
+    connection.lines.listen(null, onDone: () => _forget(connection));
+
     final uciOk = _waitFor(connection, (line) => line.trim() == 'uciok');
     connection.send('uci');
     await uciOk;
+    connection.send('setoption name Hash value $engineHashMb');
     final ready = _waitFor(connection, (line) => line.trim() == 'readyok');
     connection.send('isready');
     await ready;
     return connection;
+  }
+
+  /// Drops [connection] (if it's still the current one) so the next request
+  /// starts a fresh engine.
+  void _forget(UciConnection connection, {bool close = false}) {
+    if (!identical(_current, connection)) return;
+    _current = null;
+    _starting = null;
+    if (close) {
+      try {
+        connection.close();
+      } catch (_) {
+        // Already gone
+      }
+    }
   }
 
   /// Tells Stockfish a new game started, so it forgets the last one.
@@ -90,7 +133,9 @@ class ChessEngine {
 
   /// Waits for the first line from Stockfish that [matches].
   /// Start waiting *before* sending the command, so the reply isn't missed.
-  static Future<String> _waitFor(
+  /// The listener is always removed: on a match, a timeout or the end of
+  /// the engine's output.
+  Future<String> _waitFor(
     UciConnection connection,
     bool Function(String line) matches, {
     Duration timeout = const Duration(seconds: 20),
@@ -112,6 +157,9 @@ class ChessEngine {
     );
     return completer.future.timeout(timeout, onTimeout: () {
       subscription.cancel();
+      // A stuck engine might still answer later and confuse the next
+      // search, so stop it; the next request starts a fresh one
+      _forget(connection, close: true);
       throw const EngineUnavailable("Stockfish didn't respond in time.");
     });
   }
