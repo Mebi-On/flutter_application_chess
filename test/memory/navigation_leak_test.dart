@@ -46,6 +46,27 @@ Future<void> expectAllFreed(
           'are still in memory (a leak)');
 }
 
+/// Swaps in a fake Stockfish for this test. It must be created inside the
+/// test (not in setUp) so its replies run on the test's fake clock.
+FakeEngineConnection useFakeEngine() {
+  final connection = FakeEngineConnection();
+  final original = ChessEngine.instance;
+  ChessEngine.instance = ChessEngine.withConnection(() async => connection);
+  addTearDown(() => ChessEngine.instance = original);
+  return connection;
+}
+
+/// Closes everything and empties Flutter's image cache. The cache keeps the
+/// piece images on purpose so they can be reused (it's capped at 100 MB by
+/// default; this app uses well under 1 MB), so it's emptied before leak
+/// tracking counts what's left.
+Future<void> closeAppAndClearImages(WidgetTester tester) async {
+  await tester.pumpWidget(const SizedBox());
+  final cache = PaintingBinding.instance.imageCache;
+  cache.clear();
+  cache.clearLiveImages();
+}
+
 void main() {
   // Fail the tests if any disposable object (controllers, notifiers,
   // pictures, ...) is created and never disposed
@@ -54,8 +75,6 @@ void main() {
       .withTracked(allNotDisposed: true)
       .withIgnored(createdByTestHelpers: true);
 
-  late FakeEngineConnection engineConnection;
-  final originalEngine = ChessEngine.instance;
   final originalSettings = AppSettings.instance;
 
   setUp(() {
@@ -65,15 +84,12 @@ void main() {
       AppSettings.instance = originalSettings;
       settings.dispose();
     });
-
-    engineConnection = FakeEngineConnection();
-    ChessEngine.instance =
-        ChessEngine.withConnection(() async => engineConnection);
-    addTearDown(() => ChessEngine.instance = originalEngine);
   });
+
 
   testWidgets('opening and closing a two-player game $rounds times',
       (tester) async {
+    useFakeEngine();
     await tester.pumpWidget(const MainApp());
     final closedScreens = <WeakReference<State>>[];
 
@@ -91,10 +107,12 @@ void main() {
     }
 
     await expectAllFreed(tester, closedScreens);
+    await closeAppAndClearImages(tester);
   });
 
   testWidgets('opening and closing a computer game $rounds times',
       (tester) async {
+    final engineConnection = useFakeEngine();
     await tester.pumpWidget(const MainApp());
     final closedScreens = <WeakReference<State>>[];
 
@@ -113,12 +131,13 @@ void main() {
     await expectAllFreed(tester, closedScreens);
     // Only the engine's permanent "has it stopped?" listener remains
     expect(engineConnection.listenerCount, 1);
+    await closeAppAndClearImages(tester);
   });
 
   testWidgets(
       'leaving while the computer is thinking frees the screen and '
       "doesn't crash when the reply arrives", (tester) async {
-    engineConnection.holdSearches = true;
+    final engineConnection = useFakeEngine()..holdSearches = true;
     await tester.pumpWidget(const MainApp());
     final closedScreens = <WeakReference<State>>[];
 
@@ -141,10 +160,12 @@ void main() {
 
     await expectAllFreed(tester, closedScreens);
     expect(engineConnection.listenerCount, 1);
+    await closeAppAndClearImages(tester);
   });
 
   testWidgets('opening Settings and changing things $rounds times',
       (tester) async {
+    useFakeEngine();
     final store = MemorySettingsStore();
     await AppSettings.instance.load(store: store);
     await tester.pumpWidget(const MainApp());
@@ -165,5 +186,6 @@ void main() {
 
     // Settings are overwritten in place: still just the same few keys
     expect(store.values.keys, unorderedEquals(AppSettings.allKeys));
+    await closeAppAndClearImages(tester);
   });
 }

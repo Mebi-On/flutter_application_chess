@@ -82,9 +82,10 @@ void main() {
     });
 
     Object? error;
-    engine
-        .bestMove(startFen, GameDifficulty.easy)
-        .then((_) {}, onError: (Object e) => error = e);
+    engine.bestMove(startFen, GameDifficulty.easy).then((_) {},
+        onError: (Object e) {
+      error = e;
+    });
     await tester.pump();
     await tester.pump(
         Duration(milliseconds: GameDifficulty.easy.moveTimeMs + 15001));
